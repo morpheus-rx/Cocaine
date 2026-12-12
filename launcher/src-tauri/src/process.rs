@@ -500,6 +500,9 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
         child.env("LARP_DSTORAGE_CACHE_GB", cap.to_string());
     }
 
+    // COCAINE: live telemetry, and a per-frame capture when the user records a benchmark.
+    crate::telemetry::configure(&mut child, config);
+
     child
         .arg("run")
         .arg(paths.game_dir.join(GAME_EXE))
@@ -966,8 +969,26 @@ fn diagnose_exit_code(kind: Kind, code: Option<i32>, crash_tail: &str) -> String
                 "Crash (0xC0000005 access violation): Try disabling Built-in MFG-Unlocker in Settings -> Upscaling, ensure Windows pagefile is System Managed, and check crashes.log in Open Logs Folder.".into()
             }
         }
-        0x887A_0005 | 0x887A_0006 => {
-            "GPU Driver Reset / Device Removed (0x887A0005): On NVIDIA, run Apply NVIDIA Profile in Settings -> Advanced (sets 2 GB shader heap). On 8 GB GPUs, use Series S and close browsers/overlays.".into()
+        // COCAINE: the runtime now exits with the removal's own reason (`larp-gpu` `cocaine::removal`).
+        0x887A_0006 => {
+            let over = if lower.contains("over the budget") { " Video memory was over its budget at the failure: lower Texture Detail or use the Stability preset." } else { "" };
+            format!("GPU hang / TDR (0x887A0006 DEVICE_HUNG): the GPU did not finish a frame in time and Windows reset it. Remove any GPU overclock or undervolt, check GPU temperature in Hardware Monitor, and close other GPU-heavy apps.{over} Details are in Stability Center.")
+        }
+        0x887A_0007 => {
+            "GPU reset on a bad command (0x887A0007 DEVICE_RESET): please report it with crashes.log (Stability Center). Turning off Frame Generation (Stability preset) narrows it down.".into()
+        }
+        0x887A_0020 => {
+            "Graphics driver internal error (0x887A0020): do a clean install of the NVIDIA driver, or try the previous driver version.".into()
+        }
+        0x8007_000E => {
+            "Out of memory (0x8007000E E_OUTOFMEMORY): video memory or Windows commit ran out. Use the Stability preset (textures one level down), set the pagefile to System Managed in PC Setup, and close browsers.".into()
+        }
+        0x887A_0005 => {
+            if lower.contains("over the budget") {
+                "Device removed while video memory was over its budget (0x887A0005): lower Texture Detail or use the Stability preset, and close browsers/overlays. On NVIDIA, run Apply NVIDIA Profile in Settings -> Advanced.".into()
+            } else {
+                "GPU Driver Reset / Device Removed (0x887A0005): On NVIDIA, run Apply NVIDIA Profile in Settings -> Advanced (sets 2 GB shader heap). On 8 GB GPUs, use Series S and close browsers/overlays.".into()
+            }
         }
         0xC000_0409 => {
             "Out of VRAM / Pagefile or Integrated GPU selected (0xC0000409): Set vodka.exe to High Performance GPU in Windows Graphics Settings, use Series S, and ensure Windows Virtual Memory (pagefile) is System Managed.".into()
@@ -1049,6 +1070,22 @@ mod tests {
         let message = diagnose_exit_code(Kind::Play, Some(0xE06D_7363_u32 as i32), "");
         assert!(message.contains("Update your GPU driver"), "{message}");
         assert!(!message.contains("exit code"), "{message}");
+    }
+
+    /// COCAINE: each device-removal reason the runtime exits with has its own advice.
+    #[test]
+    fn device_removal_reasons_are_told_apart() {
+        let hung = diagnose_exit_code(Kind::Play, Some(0x887A_0006_u32 as i32), "");
+        assert!(hung.contains("DEVICE_HUNG") && !hung.contains("over its budget"), "{hung}");
+        let tail = "larp: host GPU failure: x; video memory at the failure: 8200 MB of a 7100 MB budget in use, 1100 MB OVER the budget";
+        let hung_over = diagnose_exit_code(Kind::Play, Some(0x887A_0006_u32 as i32), tail);
+        assert!(hung_over.contains("over its budget"), "{hung_over}");
+        let removed_over = diagnose_exit_code(Kind::Play, Some(0x887A_0005_u32 as i32), tail);
+        assert!(removed_over.contains("over its budget"), "{removed_over}");
+        for (code, word) in [(0x887A_0007_u32, "DEVICE_RESET"), (0x887A_0020, "internal error"), (0x8007_000E, "E_OUTOFMEMORY")] {
+            let message = diagnose_exit_code(Kind::Play, Some(code as i32), "");
+            assert!(message.contains(word), "{message}");
+        }
     }
 
     #[test]

@@ -3,6 +3,11 @@
 mod bindings;
 mod config;
 mod hardware;
+// COCAINE: live hardware, presets, stability and telemetry.
+mod monitor;
+mod presets;
+mod stability;
+mod telemetry;
 mod pcsetup;
 mod process;
 mod runtimes;
@@ -65,6 +70,114 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
 #[tauri::command]
 fn hardware_info() -> hardware::Hardware {
     hardware::detect()
+}
+
+/* COCAINE commands ------------------------------------------------------- */
+
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+#[tauri::command]
+async fn hardware_live(prefer_gpu: Option<String>) -> monitor::Live {
+    async_runtime::spawn_blocking(move || monitor::sample(prefer_gpu.as_deref()))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn cocaine_profile() -> presets::Profile {
+    presets::profile()
+}
+
+#[tauri::command]
+fn game_telemetry(cache_dir: PathBuf) -> Option<serde_json::Value> {
+    telemetry::read_live(&cache_dir)
+}
+
+#[tauri::command]
+fn list_captures(cache_dir: PathBuf) -> Vec<telemetry::CaptureEntry> {
+    telemetry::list_captures(&cache_dir)
+}
+
+#[tauri::command]
+async fn bench_report(
+    larp_exe: PathBuf,
+    cache_dir: PathBuf,
+    capture: PathBuf,
+    baseline: Option<PathBuf>,
+) -> Reply<String> {
+    async_runtime::spawn_blocking(move || {
+        reply(telemetry::bench_report(&larp_exe, &cache_dir, &capture, baseline.as_deref()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn delete_capture(cache_dir: PathBuf, capture: PathBuf) -> Reply<()> {
+    reply(telemetry::delete_capture(&cache_dir, &capture))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StabilityReport {
+    crashes: Option<stability::CrashHistory>,
+    crashes_error: Option<String>,
+    settings: Option<stability::SettingsCheck>,
+    settings_error: Option<String>,
+    caches: stability::CacheReport,
+}
+
+#[tauri::command]
+async fn stability_report(data_dir: PathBuf, cache_dir: PathBuf) -> StabilityReport {
+    async_runtime::spawn_blocking(move || {
+        let data = config::data_dir(&data_dir);
+        let (crashes, crashes_error) = match data.as_ref().map_err(|e| format!("{e:#}")).and_then(|d| {
+            stability::crash_history(d).map_err(|e| format!("{e:#}"))
+        }) {
+            Ok(h) => (Some(h), None),
+            Err(e) => (None, Some(e)),
+        };
+        let (settings, settings_error) = match data.as_ref().map_err(|e| format!("{e:#}")).and_then(|d| {
+            stability::check_settings(d).map_err(|e| format!("{e:#}"))
+        }) {
+            Ok(s) => (Some(s), None),
+            Err(e) => (None, Some(e)),
+        };
+        StabilityReport { crashes, crashes_error, settings, settings_error, caches: stability::cache_report(&cache_dir) }
+    })
+    .await
+    .unwrap_or_else(|e| StabilityReport {
+        crashes: None,
+        crashes_error: Some(e.to_string()),
+        settings: None,
+        settings_error: None,
+        caches: stability::CacheReport { caches: vec![], backups: vec![], backup_dir: String::new() },
+    })
+}
+
+#[tauri::command]
+fn reset_cache(state: State<'_, Launcher>, cache_dir: PathBuf, id: String) -> Reply<String> {
+    reply(
+        stability::reset_cache(&cache_dir, &id, state.runner.busy(), unix_seconds())
+            .map(|to| to.display().to_string()),
+    )
+}
+
+#[tauri::command]
+fn restore_cache(state: State<'_, Launcher>, cache_dir: PathBuf, name: String) -> Reply<()> {
+    reply(stability::restore_cache(&cache_dir, &name, state.runner.busy(), unix_seconds()))
+}
+
+#[tauri::command]
+fn delete_cache_backup(state: State<'_, Launcher>, cache_dir: PathBuf, name: String) -> Reply<()> {
+    if state.runner.busy() {
+        return Err("Stop the game before deleting a cache backup.".into());
+    }
+    reply(stability::delete_backup(&cache_dir, &name))
 }
 
 #[tauri::command]
@@ -383,7 +496,18 @@ fn main() {
             pc_fix,
             find_saves,
             import_saves,
+            // COCAINE
+            hardware_live,
+            cocaine_profile,
+            game_telemetry,
+            list_captures,
+            bench_report,
+            delete_capture,
+            stability_report,
+            reset_cache,
+            restore_cache,
+            delete_cache_backup,
         ])
         .run(tauri::generate_context!())
-        .expect("LARP Launcher failed to start");
+        .expect("COCAINE Launcher failed to start");
 }

@@ -70,6 +70,10 @@ pub struct LaunchOptions {
     pub dstorage_cache_gb: Option<u64>,
     pub use_mfg_unlocker: bool,
     pub mfg_unlocker: PathBuf,
+    /// COCAINE: live telemetry for the launcher (`COCAINE_TELEMETRY_DIR`).
+    pub cocaine_telemetry: bool,
+    /// COCAINE: a per-frame benchmark capture of the next run (`COCAINE_CAPTURE`).
+    pub cocaine_capture: bool,
 }
 
 impl Default for LaunchOptions {
@@ -105,6 +109,8 @@ impl Default for LaunchOptions {
             dstorage_cache_gb: None,
             use_mfg_unlocker: true,
             mfg_unlocker: PathBuf::new(),
+            cocaine_telemetry: true,
+            cocaine_capture: false,
         }
     }
 }

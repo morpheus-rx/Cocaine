@@ -16,7 +16,12 @@ use zip::ZipArchive;
 
 use crate::{config::Config, process};
 
-pub const REPO: &str = "skuza-oss/vodka";
+/// COCAINE: updates come from the fork's own releases. Upstream VODKA
+/// releases (`skuza-oss/vodka`) would replace COCAINE's executables, so they
+/// are never offered here; merge upstream changes into the fork instead.
+pub const REPO: &str = "morpheus-rx/Cocaine";
+/// COCAINE: the git.gtahub.st mirror serves upstream VODKA only, so it is off.
+const MIRROR_ENABLED: bool = false;
 
 /// Where releases are published. GitHub is asked first; the mirror on
 /// git.gtahub.st (Forgejo, same release JSON shape) is used when GitHub
@@ -204,7 +209,7 @@ fn http_client(timeout: Duration) -> Result<Client> {
     Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(timeout)
-        .user_agent(format!("VODKA-Launcher/{CURRENT_VERSION}"))
+        .user_agent(format!("COCAINE-Launcher/{CURRENT_VERSION}"))
         .build()
         .context("Creating HTTP client for updater")
 }
@@ -234,6 +239,7 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
 pub fn check() -> Result<UpdateInfo> {
     match check_source(Source::GitHub) {
         Ok(info) => Ok(info),
+        Err(github) if !MIRROR_ENABLED => Err(github.context("Could not check the COCAINE releases on GitHub")),
         Err(github) => check_source(Source::Mirror).map_err(|mirror| {
             anyhow!("Could not check for updates. GitHub: {github:#}. git.gtahub.st: {mirror:#}")
         }),
@@ -645,7 +651,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path) -> Res
         Ok(temp) => temp,
         // GitHub answered the check but the download failed: take the same
         // version from the mirror, verified against the mirror's checksums.
-        Err(github) if info.source == Source::GitHub.name() => {
+        Err(github) if MIRROR_ENABLED && info.source == Source::GitHub.name() => {
             let mirror = check_source(Source::Mirror).map_err(|e| {
                 anyhow!("Download from GitHub failed ({github:#}); the mirror could not be reached either ({e:#})")
             })?;
@@ -848,6 +854,16 @@ mod tests {
         ));
         assert!(!allowed_update_url("https://git.gtahub.st.evil.example/x.zip"));
         assert!(!allowed_update_url("https://evil.example.com/vodka-win64.zip"));
+    }
+
+    /// COCAINE: a fork build must never be offered upstream VODKA releases.
+    #[test]
+    fn updates_come_from_the_fork_only() {
+        assert_eq!(
+            Source::GitHub.latest_api(),
+            "https://api.github.com/repos/morpheus-rx/Cocaine/releases/latest"
+        );
+        assert!(!MIRROR_ENABLED);
     }
 
     /// Network: `cargo test -- --ignored mirror_release_is_usable`.
