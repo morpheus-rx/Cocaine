@@ -1,5 +1,46 @@
 # Changelog
 
+## COCAINE (fork of VODKA) - Unreleased
+
+COCAINE changes on top of VODKA commit `f6e2b6c`. Nothing below has been built
+with MSVC or run with the game yet; see `COCAINE_HANDOFF.md` for test status.
+No performance improvement is claimed: no benchmark has been run.
+
+### Documentation and handoff
+- Added `COCAINE_HANDOFF.md`, `CLAUDE.md` and `ROADMAP.md`, and this section.
+
+### Launcher frontend (`42174c3`)
+- Nine pages: Dashboard, Launch Game, Performance, Graphics, Hardware Monitor,
+  Stability Center, Logs, Updates and Settings, with a charcoal and crimson theme.
+- Live charts and tiles for FPS, frame time, 1% low, game VRAM against its
+  budget, GPU load/temperature/VRAM/power/clocks, CPU and RAM. Missing values
+  show "—" with the reason.
+- Graphics page applies the RTX 3070 Ti 8 GB presets; Performance page records,
+  analyzes, compares and deletes benchmark captures; Stability Center shows
+  crash history, settings.ini checks and cache reset/restore.
+- Added `NOTICE.md` (GPL-3.0 §5a), `docs/cocaine/BENCHMARKING.md` and a README header.
+
+### Launcher backend (`11bf3a1`)
+- Live hardware readings (Windows APIs, NVIDIA NVML loaded from System32).
+- Hardware profile "COCAINE | RTX 3070 Ti 8GB" with Quality, Balanced,
+  Performance and Stability presets (unmeasured starting points).
+- Crash history from `crashes.jsonl`, settings.ini validation, cache
+  reset/restore/delete that moves caches aside instead of deleting them.
+- Telemetry and capture wiring for launches; `bench-report` runner.
+- Exit codes now distinguish device hung, reset, driver internal error,
+  out of memory and removed, with a VRAM-over-budget hint.
+- The updater installs only COCAINE releases (upstream mirror disabled).
+
+### Runtime (`7bfdd35`)
+- Opt-in frame telemetry (`COCAINE_TELEMETRY_DIR`, `COCAINE_CAPTURE=1`):
+  `live.json` and per-frame capture CSV; frame-generation frames counted apart.
+- `vodka.exe bench-report`: average FPS, 1%/0.1% lows, percentiles, stutters,
+  VRAM and memory peaks, comparison against a baseline.
+- Device-removal diagnostics: reason and VRAM state in the failure message and
+  the exit code.
+- Structured crash records in `crashes.jsonl` beside `crashes.log`.
+- Architecture audit (`docs/cocaine/AUDIT.md`).
+
 ## Unreleased
 
 ### Launcher and input
