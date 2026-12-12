@@ -12,14 +12,15 @@ export type Language =
   | 'pl'
   | 'tr'
   | 'ko'
-export type Tab = 'Play' | 'Setup' | 'Settings' | 'Runtimes' | 'Console'
+// COCAINE: Dashboard, Performance, Graphics and Hardware are the fork's pages.
+export type Tab = 'Dashboard' | 'Play' | 'Performance' | 'Graphics' | 'Hardware' | 'Setup' | 'Settings' | 'Runtimes' | 'Console'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
 export type SettingsTab = 'graphics' | 'upscaling' | 'keybinds' | 'game' | 'advanced'
 export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
 export type PromptStyle = 'auto' | 'keys' | 'xbox' | 'playstation'
 export type AutoCenterMode = 'auto' | 'off' | 'on'
 export type LogFilter = 'all' | 'game' | 'shaders'
-export type PresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk' | 'ink'
+export type PresetId = 'cocaine' | 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk' | 'ink'
 export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'zinc' | 'chalk'
 
 export interface Paths {
@@ -62,6 +63,10 @@ export interface LaunchOptions {
   dstorageCacheGb: number | null
   useMfgUnlocker: boolean
   mfgUnlocker: string
+  /** COCAINE: live.json telemetry for the launcher's charts. */
+  cocaineTelemetry: boolean
+  /** COCAINE: per-frame benchmark capture for the next launch. */
+  cocaineCapture: boolean
 }
 
 export interface Theme {

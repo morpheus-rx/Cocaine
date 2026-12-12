@@ -35,6 +35,32 @@ export const THEME_TOKENS: ThemeTokenMeta[] = [
 export const CORE_TOKEN_KEYS = ['bg', 'surface', 'fg', 'accent'] as const
 
 export const PALETTE_PRESETS: PalettePreset[] = [
+  // COCAINE: the fork's default. Charcoal surfaces, one crimson accent. Like Ink it
+  // carries every token, because the backend (and the in-game overlay) only knows
+  // the upstream preset names; the colors travel as overrides.
+  {
+    id: 'cocaine',
+    backendPreset: 'obsidian',
+    name: 'Cocaine',
+    tagline: 'Charcoal black & crimson',
+    scheme: 'dark',
+    tokens: {
+      bg: '#0b0b0d',
+      'bg-elevated': '#121215',
+      surface: '#18181c',
+      'surface-hover': '#222228',
+      border: '#26262c',
+      'border-strong': '#3a3a44',
+      fg: '#f4f4f6',
+      'fg-muted': '#a1a1aa',
+      'fg-subtle': '#71717a',
+      accent: '#e11d48',
+      'accent-fg': '#ffffff',
+      ok: '#34d399',
+      warn: '#fbbf24',
+      danger: '#ff7a59',
+    },
+  },
   {
     id: 'ember',
     backendPreset: 'ember',
@@ -189,7 +215,12 @@ export function getPreset(id: PresetId): PalettePreset {
   return PALETTE_PRESETS.find(preset => preset.id === id) ?? PALETTE_PRESETS[0]
 }
 
-const INK_PRESET = getPreset('ink')
+/** Presets that carry every token as an override (see the `cocaine` entry). */
+const TOKEN_PRESETS: PresetId[] = ['cocaine', 'ink']
+
+export function isTokenPreset(id: PresetId): boolean {
+  return TOKEN_PRESETS.includes(id)
+}
 
 function matchesPresetColors(colors: Values, preset: PalettePreset): boolean {
   return THEME_TOKENS.every(({ key }) => {
@@ -199,24 +230,25 @@ function matchesPresetColors(colors: Values, preset: PalettePreset): boolean {
 }
 
 export function detectActivePreset(theme: Theme): PresetId {
-  if (theme.preset === 'obsidian' && matchesPresetColors(theme.colors, INK_PRESET)) {
-    return 'ink'
+  for (const id of TOKEN_PRESETS) {
+    const preset = getPreset(id)
+    if (theme.preset === preset.backendPreset && matchesPresetColors(theme.colors, preset)) return id
   }
   const found = PALETTE_PRESETS.find(
-    preset => preset.id !== 'ink' && preset.backendPreset === theme.preset,
+    preset => !isTokenPreset(preset.id) && preset.backendPreset === theme.preset,
   )
   return found ? found.id : 'ember'
 }
 
 export function hasCustomTokenOverrides(theme: Theme): boolean {
   const active = detectActivePreset(theme)
-  if (active === 'ink') return false
+  if (isTokenPreset(active)) return false
   return Object.keys(theme.colors).length > 0
 }
 
 export function buildThemeForPreset(id: PresetId): Theme {
   const preset = getPreset(id)
-  if (id === 'ink') {
+  if (isTokenPreset(id)) {
     return {
       preset: preset.backendPreset,
       colors: { ...preset.tokens },
@@ -259,7 +291,7 @@ export function applyThemeToDocument(theme: Theme): void {
     const custom = theme.colors[key]
     if (custom && isValidHex(custom)) {
       root.style.setProperty('--' + key, normalizeHex(custom))
-    } else if (active === 'ink') {
+    } else if (isTokenPreset(active)) {
       root.style.setProperty('--' + key, resolved[key])
     } else {
       root.style.removeProperty('--' + key)
@@ -271,5 +303,5 @@ export function formatCssTokensSnippet(theme: Theme): string {
   const active = getPreset(detectActivePreset(theme))
   const resolved = resolveEffectiveTokens(theme)
   const lines = THEME_TOKENS.map(({ key }) => `  --${key}: ${resolved[key]};`)
-  return `/* VODKA Launcher — ${active.name} Palette */\n:root {\n  color-scheme: ${active.scheme};\n${lines.join('\n')}\n}\n`
+  return `/* COCAINE Launcher — ${active.name} Palette */\n:root {\n  color-scheme: ${active.scheme};\n${lines.join('\n')}\n}\n`
 }

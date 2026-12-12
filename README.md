@@ -1,4 +1,16 @@
-# VODKA
+# COCAINE
+
+> **COCAINE** is a personal, independently maintained fork of
+> [VODKA](https://github.com/skuza-oss/vodka) by **skuza**, under the same
+> GPL-3.0-or-later license. It adds frame telemetry and benchmark tooling,
+> GPU-failure and crash diagnostics, a stability center, an RTX 3070 Ti 8 GB
+> profile, and a redesigned launcher. See [NOTICE.md](NOTICE.md) for what was
+> changed, [docs/cocaine/AUDIT.md](docs/cocaine/AUDIT.md) for the architecture
+> report and [docs/cocaine/BENCHMARKING.md](docs/cocaine/BENCHMARKING.md) for
+> how performance is measured. COCAINE is not endorsed by the VODKA project;
+> the VODKA documentation below still applies.
+
+## Upstream: VODKA
 
 **[💬 Join VODKA on Fluxer](https://fluxer.gg/KWtkSeP9)** · **[☕ Support on Ko-fi](https://ko-fi.com/skuza)**
 

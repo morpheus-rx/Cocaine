@@ -40,6 +40,7 @@ import {
   formatCssTokensSnippet,
   getPreset,
   hasCustomTokenOverrides,
+  isTokenPreset,
   isValidHex,
   normalizeHex,
   PALETTE_PRESETS,
@@ -81,14 +82,42 @@ import type {
 import './theme.css'
 import './style.css'
 import './shell.css'
+// COCAINE: redesigned pages, live telemetry and theme.
+import { api as cocaineApi } from './cocaine/api'
+import { cx } from './cocaine/icons'
+import { onSample, start as startLiveStore } from './cocaine/live'
+import * as cocaine from './cocaine/pages'
+import './cocaine/cocaine.css'
 
+// COCAINE: nine pages. Setup is the Stability Center, Runtimes the Updates page,
+// Console the Logs page; their ids are kept so upstream code keeps working.
 const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'Play', label: 'Play', icon: icons.play },
-  { id: 'Setup', label: 'PC Setup', icon: icons.setup },
+  { id: 'Dashboard', label: 'Dashboard', icon: cx.dashboard },
+  { id: 'Play', label: 'Launch Game', icon: icons.play },
+  { id: 'Performance', label: 'Performance', icon: cx.performance },
+  { id: 'Graphics', label: 'Graphics', icon: cx.graphics },
+  { id: 'Hardware', label: 'Hardware Monitor', icon: cx.hardware },
+  { id: 'Setup', label: 'Stability Center', icon: cx.stability },
+  { id: 'Console', label: 'Logs', icon: icons.console },
+  { id: 'Runtimes', label: 'Updates', icon: cx.updates },
   { id: 'Settings', label: 'Settings', icon: icons.settings },
-  { id: 'Runtimes', label: 'Runtimes', icon: icons.runtimes },
-  { id: 'Console', label: 'Console', icon: icons.console },
 ]
+
+/** COCAINE: settings categories shown on the Graphics page; the rest stay on Settings. */
+const GRAPHICS_SETTINGS: ReadonlySet<SettingsTab> = new Set<SettingsTab>(['graphics', 'upscaling', 'advanced'])
+
+/** COCAINE: both Graphics and Settings show the settings editor. */
+function isSettingsTab(): boolean {
+  return tab === 'Settings' || tab === 'Graphics'
+}
+
+/** COCAINE: opens a settings category on the page that holds it. */
+function openSettingsGroup(group: SettingsTab): void {
+  settingsTab = group
+  const page: Tab = GRAPHICS_SETTINGS.has(group) ? 'Graphics' : 'Settings'
+  if (tab === page) drawSettingsTabContent()
+  else selectTab(page)
+}
 
 const TITLE_CASE: Values = {
   default: 'Auto',
@@ -125,7 +154,7 @@ const app = document.querySelector<HTMLDivElement>('#app')!
 /* Application State */
 let boot: Bootstrap
 let config: Config
-let tab: Tab = 'Play'
+let tab: Tab = 'Dashboard'
 let hardware: Hardware | undefined
 let values: Values = {}
 let definitions = new Map<string, Definition>()
@@ -140,6 +169,7 @@ let updateChecking = false
 let updateInstalling = false
 let updateProgress: UpdateProgress | undefined
 let updateDismissed = false
+let updateError: string | null = null // COCAINE: shown on the Updates page
 let packages: Package[] = []
 let runtimesChecked = false
 let runtimeRequest = 0
@@ -652,24 +682,31 @@ function ingestLogMetrics(line: LogLine): void {
  * ============================================================================ */
 
 function getPageTitleHtml(): string {
-  if (tab === 'Setup') return esc(t('PC Setup'))
-  if (tab !== 'Play') return esc(t(tab))
+  if (tab !== 'Play') return esc(t(TABS.find(item => item.id === tab)?.label ?? tab))
   if (process?.active && process.kind === 'play') return 'Playing <b>GTA VI</b>'
   if (process?.active && process.kind === 'shaders') return esc(t('Prepare Shaders'))
-  if (!ready) return 'Set up <b>VODKA</b>'
+  if (!ready) return 'Set up <b>COCAINE</b>'
   return esc(t('Ready to play'))
 }
 
 function getTopbarSubtitle(): string {
   switch (tab) {
+    case 'Dashboard':
+      return `COCAINE v${boot?.appVersion ?? ''} · Live figures come from your PC and the running game; nothing is estimated.`
+    case 'Performance':
+      return 'Live frame rate, frame time and video memory from the game, and benchmark captures to compare settings.'
+    case 'Graphics':
+      return 'Presets for this PC and every rendering setting. Changes save to settings.ini and apply the next time the game starts.'
+    case 'Hardware':
+      return 'GPU, CPU and memory, sampled once a second while the launcher is open.'
     case 'Play':
       return ready
-        ? `VODKA v${boot?.appVersion ?? ''} · Quick settings save automatically and apply when the game starts.`
-        : 'Two steps: point VODKA at the game and at vodka.exe. Everything else is set up for you.'
+        ? `COCAINE v${boot?.appVersion ?? ''} · Quick settings save automatically and apply when the game starts.`
+        : 'Two steps: point COCAINE at the game and at vodka.exe. Everything else is set up for you.'
     case 'Setup':
-      return 'Checks your PC for the usual causes of crashes and low FPS, and fixes them in one click.'
+      return 'Crash history, configuration checks, cache recovery and the PC checks that prevent crashes and low FPS.'
     case 'Settings':
-      return 'Synced with settings.ini and the launcher config. Changes save automatically and apply the next time the game starts.'
+      return 'Controls, game options and paths. Synced with settings.ini and the launcher config; changes save automatically.'
     case 'Runtimes': {
       const verified = packages.filter(p => p.status === 'Verified').length
       return runtimesChecked
@@ -1755,7 +1792,7 @@ async function refreshBindings(notify = false): Promise<void> {
     if (notify) setNotice(error, true)
   } finally {
     bindingsLoading = false
-    if (tab === 'Settings' && settingsTab === 'keybinds') drawSettingsTabContent()
+    if (isSettingsTab() && settingsTab === 'keybinds') drawSettingsTabContent()
   }
 }
 
@@ -1849,7 +1886,7 @@ function renderAppearanceSection(): string {
             <div class="setting-label-row">
               <label class="setting-label" for="launcher-language">${esc(t('Launcher Language'))}</label>
             </div>
-            <p class="setting-desc">${esc(t('Changes the language of the VODKA launcher interface.'))}</p>
+            <p class="setting-desc">${esc(t('Changes the language of the COCAINE launcher interface.'))}</p>
           </div>
           <div class="setting-control-cell wide">${langSelectHtml}</div>
         </div>
@@ -1867,7 +1904,7 @@ function renderAppearanceSection(): string {
             <div class="setting-label-row">
               <span class="setting-label">${esc(t('Color Theme'))}</span>
             </div>
-            <p class="setting-desc">${esc(t('Applies to the VODKA launcher and all in-game overlays (F9 performance HUD, F10 menu, pipeline progress). Default: Ember.'))}</p>
+            <p class="setting-desc">${esc(t('Applies to the COCAINE launcher and all in-game overlays (F9 performance HUD, F10 menu, pipeline progress). Default: Cocaine.'))}</p>
           </div>
           <div class="setting-control-cell">
             <div class="theme-presets-inline">${chips}</div>
@@ -2323,11 +2360,14 @@ function drawSettingsTabContent(): void {
 }
 
 function renderSettings(): string {
+  // COCAINE: Graphics shows the hardware profile and the rendering categories.
+  const groups = settingsTabs.filter(item => GRAPHICS_SETTINGS.has(item.id) === (tab === 'Graphics'))
   return `
+    ${tab === 'Graphics' ? cocaine.renderProfilePanel(cocaineCtx()) : ''}
     <div class="settings-shell">
       <div class="tabs-row">
         <div class="underline-tabs" role="tablist" aria-label="Settings categories">
-          ${settingsTabs
+          ${groups
             .map(
               item => `<button type="button" class="underline-tab" role="tab" data-settings-tab="${item.id}" aria-selected="${settingsTab === item.id}">${esc(t(item.label))}</button>`,
             )
@@ -2366,7 +2406,7 @@ function refreshSettingsViewPreservingFocus(): void {
     updateQuickGraphics()
     return
   }
-  if (tab !== 'Settings') return
+  if (!isSettingsTab()) return
   const activeEl = document.activeElement
   const activeKey =
     activeEl instanceof HTMLElement
@@ -2765,7 +2805,7 @@ function drawPaletteDrawer(): void {
 
   if (resetBtn) {
     resetBtn.textContent = custom ? 'Reset Overrides' : 'Reset Default'
-    resetBtn.disabled = !custom && activePreset === 'ember'
+    resetBtn.disabled = !custom && activePreset === 'cocaine'
   }
 }
 
@@ -2773,9 +2813,9 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   const normalized = normalizeHex(hexValue)
   if (!isValidHex(normalized)) return
 
-  if (detectActivePreset(config.theme) === 'ink') {
-    const inkTokens = getPreset('ink').tokens
-    config.theme.colors = { ...inkTokens, ...config.theme.colors }
+  const activeTokens = detectActivePreset(config.theme)
+  if (isTokenPreset(activeTokens)) {
+    config.theme.colors = { ...getPreset(activeTokens).tokens, ...config.theme.colors }
   }
 
   config.theme.colors[tokenKey] = normalized
@@ -2809,7 +2849,7 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   const resetBtn = el<HTMLButtonElement>('palette-reset-btn')
   if (resetBtn) {
     resetBtn.textContent = custom ? 'Reset Overrides' : 'Reset Default'
-    resetBtn.disabled = !custom && activePreset === 'ember'
+    resetBtn.disabled = !custom && activePreset === 'cocaine'
   }
 
   scheduleColorSave()
@@ -2828,18 +2868,28 @@ function renderPane(): void {
   pane.setAttribute('aria-labelledby', 'tab-' + tab)
 
   switch (tab) {
+    case 'Dashboard':
+      pane.innerHTML = cocaine.renderDashboard(cocaineCtx())
+      break
+    case 'Performance':
+      pane.innerHTML = cocaine.renderPerformance(cocaineCtx())
+      break
+    case 'Hardware':
+      pane.innerHTML = cocaine.renderHardware(cocaineCtx())
+      break
     case 'Play':
       pane.innerHTML = renderPlay()
       break
     case 'Setup':
-      pane.innerHTML = renderSetup()
+      pane.innerHTML = cocaine.renderStability(cocaineCtx(), renderSetup())
       break
+    case 'Graphics':
     case 'Settings':
       pane.innerHTML = renderSettings()
       drawSettingsTabContent()
       break
     case 'Runtimes':
-      pane.innerHTML = renderRuntimes()
+      pane.innerHTML = cocaine.renderUpdates(cocaineCtx(), renderRuntimes())
       drawRuntimeProgress()
       break
     case 'Console':
@@ -2848,6 +2898,7 @@ function renderPane(): void {
       wireConsoleScroll()
       break
   }
+  cocaine.refreshLive(cocaineCtx())
 
   updateChrome()
 }
@@ -2910,7 +2961,7 @@ async function refreshReady(): Promise<void> {
   } else if (tab === 'Play') {
     updateFactsBar()
     updateChrome()
-  } else if (tab === 'Settings' && (settingsTab === 'game' || settingsTab === 'advanced')) {
+  } else if (isSettingsTab() && (settingsTab === 'game' || settingsTab === 'advanced')) {
     drawSettingsTabContent()
     updateChrome()
   } else {
@@ -2928,7 +2979,7 @@ async function refreshSettings(report = false): Promise<void> {
     values = snapshot
     if (changed) {
       if (tab === 'Play') updateQuickGraphics()
-      else if (tab === 'Settings') refreshSettingsViewPreservingFocus()
+      else if (isSettingsTab()) refreshSettingsViewPreservingFocus()
     }
     if (report) setNotice('Reloaded settings.ini from disk.')
   } catch (error) {
@@ -2967,7 +3018,7 @@ async function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Prom
       runtimeRequest++
       void refreshRuntimes(tab === 'Runtimes')
     }
-    if (tab === 'Settings') drawSettingsTabContent()
+    if (isSettingsTab()) drawSettingsTabContent()
     await refreshReady()
   } catch (error) {
     if (input && (key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]) === previous) {
@@ -3044,7 +3095,7 @@ async function refreshRuntimes(rerender = true): Promise<void> {
       else if (tab === 'Play') {
         updateQuickGraphics()
         updateFactsBar()
-      } else if (tab === 'Settings' && settingsTab === 'upscaling') {
+      } else if (isSettingsTab() && settingsTab === 'upscaling') {
         drawSettingsTabContent()
         updateChrome()
       } else {
@@ -3082,7 +3133,7 @@ async function installRuntimeIds(ids: string[]): Promise<void> {
     else if (tab === 'Play') {
       updateQuickGraphics()
       updateFactsBar()
-    } else if (tab === 'Settings') {
+    } else if (isSettingsTab()) {
       drawSettingsTabContent()
       updateChrome()
     } else {
@@ -3135,7 +3186,7 @@ async function runRuntimeAction(act: string, id?: string): Promise<void> {
     else if (tab === 'Play') {
       updateQuickGraphics()
       updateFactsBar()
-    } else if (tab === 'Settings') {
+    } else if (isSettingsTab()) {
       drawSettingsTabContent()
       updateChrome()
     } else {
@@ -3466,7 +3517,7 @@ function renderSaves(): string {
         <div class="runtimes-summary-top">
           <span class="card-title">Coming from LarpCity?</span>
         </div>
-        <div class="runtimes-dir"><span class="runtimes-dir-text">Bring your story saves over. Your current VODKA saves are backed up first, never deleted.</span></div>
+        <div class="runtimes-dir"><span class="runtimes-dir-text">Bring your story saves over. Your current saves are backed up first, never deleted.</span></div>
       </div>
       <div class="runtimes-top-actions">
         <button type="button" class="btn sm" data-action="saves-browse">${icons.folder}<span>Pick folder</span></button>
@@ -3510,11 +3561,16 @@ function renderSetup(): string {
 function selectTab(next: Tab, focus = false): void {
   if (tab !== next) {
     tab = next
+    // COCAINE: each settings page shows only its own categories.
+    if (next === 'Graphics' && !GRAPHICS_SETTINGS.has(settingsTab)) settingsTab = 'graphics'
+    if (next === 'Settings' && GRAPHICS_SETTINGS.has(settingsTab)) settingsTab = 'keybinds'
+    if (next === 'Setup') void reloadStability()
+    if (next === 'Performance' || next === 'Dashboard') void reloadCaptures()
     if (notice && !notice.error) setNotice()
     renderPane()
     const canvas = el('canvas')
     if (canvas) canvas.scrollTop = 0
-    if (tab === 'Settings' || tab === 'Play') void refreshSettings()
+    if (isSettingsTab() || tab === 'Play') void refreshSettings()
     if (tab === 'Runtimes' && !runtimeBusy) void refreshRuntimes()
     if (tab === 'Setup') void refreshSetup()
   }
@@ -3534,8 +3590,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       selectTab('Setup')
       break
     case 'notice-open-graphics':
-      settingsTab = 'graphics'
-      selectTab('Settings')
+      openSettingsGroup('graphics')
       break
     case 'hero-play':
     case 'topbar-launch':
@@ -3568,7 +3623,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'palette-reset': {
       const activePreset = detectActivePreset(config.theme)
       const custom = hasCustomTokenOverrides(config.theme)
-      config.theme = custom ? buildThemeForPreset(activePreset) : buildThemeForPreset('ember')
+      config.theme = custom ? buildThemeForPreset(activePreset) : buildThemeForPreset('cocaine')
       applyThemeToDocument(config.theme)
       drawPaletteDrawer()
       updatePaletteTrigger()
@@ -3719,6 +3774,16 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'check-update':
       await checkForUpdates(true)
       break
+    // COCAINE actions
+    case 'cx-record':
+      await recordBenchmark()
+      break
+    case 'cx-refresh-captures':
+      await reloadCaptures()
+      break
+    case 'cx-refresh-stability':
+      await reloadStability()
+      break
     case 'install-update':
       await installUpdate()
       break
@@ -3745,10 +3810,10 @@ function drawUpdateUi(): void {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Checking…</span>`
     } else if (updateInfo?.updateAvailable) {
       railBtn.innerHTML = `<span class="dot live"></span><span class="rail-update-label">Update v${esc(updateInfo.latestVersion)}</span>`
-      railBtn.title = `VODKA v${updateInfo.latestVersion} is available — click to install`
+      railBtn.title = `COCAINE v${updateInfo.latestVersion} is available — click to install`
     } else {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">Check updates</span>`
-      railBtn.title = `VODKA v${version} — check for updates (GitHub, mirror git.gtahub.st)`
+      railBtn.title = `COCAINE v${version} — check for updates (COCAINE releases on GitHub)`
     }
   }
 
@@ -3788,7 +3853,7 @@ function drawUpdateUi(): void {
     banner.innerHTML = `
       <div class="update-banner-head">
         <div class="update-banner-copy">
-          <strong>VODKA v${esc(updateInfo.latestVersion)} is available</strong>
+          <strong>COCAINE v${esc(updateInfo.latestVersion)} is available</strong>
           <small>Installed v${esc(updateInfo.currentVersion)}${esc(sizeText)} · Verified with SHA-256 from ${esc(updateInfo.source ?? 'GitHub')}</small>
         </div>
         <div class="update-banner-actions">
@@ -3813,23 +3878,26 @@ async function checkForUpdates(manual: boolean): Promise<void> {
   try {
     const info = await invoke<UpdateInfo>('check_update')
     updateInfo = info
+    updateError = null
     if (info.updateAvailable) {
       updateDismissed = false
     } else if (manual) {
-      setNotice(`VODKA v${info.currentVersion} is up to date.`)
+      setNotice(`COCAINE v${info.currentVersion} is up to date.`)
     }
   } catch (error) {
+    updateError = String(error)
     if (manual) setNotice(error, true)
   } finally {
     updateChecking = false
     drawUpdateUi()
+    if (tab === 'Runtimes') renderPane() // COCAINE: the Updates page shows the result
   }
 }
 
 async function installUpdate(): Promise<void> {
   if (updateInstalling) return
   if (isBusyProcess()) {
-    setNotice('Stop VODKA before installing an update.', true)
+    setNotice('Stop the game before installing an update.', true)
     return
   }
   if (runtimeBusy) {
@@ -3915,8 +3983,7 @@ function wireEvents(): void {
         return
       } else if (button.dataset.jumpSettings) {
         capturingBind = null
-        settingsTab = button.dataset.jumpSettings as SettingsTab
-        selectTab('Settings')
+        openSettingsGroup(button.dataset.jumpSettings as SettingsTab)
       } else if (button.dataset.tab) {
         capturingBind = null
         selectTab(button.dataset.tab as Tab)
@@ -3926,6 +3993,21 @@ function wireEvents(): void {
         drawSettingsTabContent()
         const canvas = el('canvas')
         if (canvas) canvas.scrollTop = 0
+      } else if (button.dataset.cxPreset) {
+        await applyCocainePreset(button.dataset.cxPreset)
+      } else if (button.dataset.cxAnalyze) {
+        await analyzeCapture(button.dataset.cxAnalyze)
+      } else if (button.dataset.cxBaseline) {
+        cocaine.data.baseline = cocaine.data.baseline === button.dataset.cxBaseline ? null : button.dataset.cxBaseline
+        renderPane()
+      } else if (button.dataset.cxDeleteCapture) {
+        await deleteCapture(button.dataset.cxDeleteCapture)
+      } else if (button.dataset.cxResetCache) {
+        await cacheAction('reset', button.dataset.cxResetCache)
+      } else if (button.dataset.cxRestoreCache) {
+        await cacheAction('restore', button.dataset.cxRestoreCache)
+      } else if (button.dataset.cxDeleteBackup) {
+        await cacheAction('delete', button.dataset.cxDeleteBackup)
       } else if (button.dataset.action) {
         await runAction(button.dataset.action, button)
       } else if (button.dataset.pick) {
@@ -4141,9 +4223,7 @@ function wireEvents(): void {
 
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault()
-      settingsTab = 'advanced'
-      if (tab !== 'Settings') selectTab('Settings')
-      else drawSettingsTabContent()
+      openSettingsGroup('advanced')
       el<HTMLInputElement>('setting-search')?.focus()
       return
     }
@@ -4212,7 +4292,7 @@ function wireEvents(): void {
   })
 
   window.setInterval(() => {
-    if (!document.hidden && (tab === 'Settings' || tab === 'Play')) {
+    if (!document.hidden && (isSettingsTab() || tab === 'Play')) {
       void refreshSettings()
     }
   }, 2500)
@@ -4350,9 +4430,12 @@ function mountShell(): void {
 
       <div class="shell">
         <aside class="rail" aria-label="Launcher navigation">
-          <div class="wordmark" data-tauri-drag-region aria-label="VODKA by skuza">
-            <span class="wordmark-name" data-tauri-drag-region>VODKA</span>
-            <span class="wordmark-by" data-tauri-drag-region>by skuza</span>
+          <div class="wordmark cx-wordmark" data-tauri-drag-region aria-label="COCAINE, based on VODKA by skuza">
+            <span class="cx-mark" data-tauri-drag-region>${cx.mark}</span>
+            <span class="cx-wordmark-text" data-tauri-drag-region>
+              <span class="wordmark-name" data-tauri-drag-region>COCAINE</span>
+              <span class="wordmark-by" data-tauri-drag-region>based on VODKA by skuza</span>
+            </span>
           </div>
           <nav class="rail-nav" role="tablist" aria-orientation="vertical" aria-label="Primary views">
             ${TABS.map(
@@ -4380,7 +4463,7 @@ function mountShell(): void {
                 <span class="rail-link-text"><strong>Support VODKA</strong><small>Buy me a Ko-fi</small></span>
               </button>
             </div>
-            <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check for updates (GitHub, mirror git.gtahub.st)">
+            <button type="button" class="rail-update-btn" id="rail-update-btn" data-action="check-update" title="Check for COCAINE updates">
               <span class="rail-update-ver">v0.2.0</span>
               <span class="rail-update-label">Check updates</span>
             </button>
@@ -4391,10 +4474,10 @@ function mountShell(): void {
           <main class="canvas" id="canvas">
             <div class="canvas-inner">
               <header class="page-head">
-                <h1 class="page-title" id="topbar-title">Play</h1>
+                <h1 class="page-title" id="topbar-title">Dashboard</h1>
                 <p class="page-meta" id="topbar-meta"></p>
               </header>
-              <div class="update-banner" id="update-banner" role="region" aria-label="VODKA update" hidden></div>
+              <div class="update-banner" id="update-banner" role="region" aria-label="COCAINE update" hidden></div>
               <div class="notice" id="notice" role="status" hidden></div>
               <div id="pane" role="tabpanel"></div>
             </div>
@@ -4434,6 +4517,156 @@ function mountShell(): void {
     </aside>`
 }
 
+/* ============================================================================
+ * COCAINE: pages, presets, benchmarks and stability actions
+ * ============================================================================ */
+
+function cocaineCtx(): cocaine.Ctx {
+  return {
+    cacheDir: config?.paths.cacheDir ?? '',
+    dataDir: config?.paths.dataDir ?? '',
+    larpExe: config?.paths.larpExe ?? '',
+    appVersion: boot?.appVersion ?? '',
+    gameRunning: Boolean(process?.active),
+    processKind: process?.active ? process.kind : null,
+    ready,
+    hardwareGpu: hardware?.gpu ?? null,
+    hardwareVram: hardware?.vramBytes ?? null,
+    cores: hardware?.logicalCores ?? null,
+    os: hardware?.os ?? null,
+    values,
+    launch: config.launch,
+    update: { checking: updateChecking, installing: updateInstalling, info: updateInfo ?? null, error: updateError },
+    esc,
+  }
+}
+
+async function reloadStability(): Promise<void> {
+  if (!config) return
+  try {
+    await cocaine.loadStability(cocaineCtx())
+    cocaine.data.error = null
+  } catch (error) {
+    cocaine.data.error = String(error)
+  }
+  if (tab === 'Setup' || tab === 'Dashboard') renderPane()
+}
+
+async function reloadCaptures(): Promise<void> {
+  if (!config) return
+  try {
+    await cocaine.loadCaptures(cocaineCtx())
+  } catch (error) {
+    cocaine.data.captures = []
+    if (tab === 'Performance') setNotice(error, true)
+  }
+  if (tab === 'Performance' || tab === 'Dashboard') renderPane()
+}
+
+/** Writes a preset's settings.ini values and launch options, as the user would by hand. */
+async function applyCocainePreset(id: string): Promise<void> {
+  const preset = cocaine.data.profile?.presets.find(p => p.id === id)
+  if (!preset || process?.active) return
+  for (const [key, value] of preset.settings) {
+    pendingSettingWrites[key] = value
+    values[key] = value
+  }
+  config.launch.console = preset.launch.console
+  config.launch.resolution = preset.launch.resolution
+  config.launch.useMfgUnlocker = preset.launch.useMfgUnlocker
+  config.launch.lazyPipelines = preset.launch.lazyPipelines
+  const note =
+    runtimesChecked && preset.launch.useMfgUnlocker && !config.launch.mfgUnlocker && !packages.some(p => p.id === 'mfg' && p.status !== 'Missing')
+      ? ' Frame generation on RTX 30 needs MFG-Unlocker: install it on Updates → Components.'
+      : ''
+  await saveConfig()
+  await flushSettingWrites(`${preset.name} preset`)
+  setNotice(`${cocaine.data.profile?.name ?? 'COCAINE'}: ${preset.name} applied. It takes effect the next time the game starts.${note}`)
+  renderPane()
+}
+
+/** Launches the game with a per-frame capture for this run only. */
+async function recordBenchmark(): Promise<void> {
+  if (process?.active || !ready) return
+  config.launch.cocaineCapture = true
+  try {
+    await launchProcess('play')
+  } finally {
+    // The flag goes with this launch only; it is never saved.
+    config.launch.cocaineCapture = false
+  }
+  if (process?.active) {
+    setNotice('Recording: play your benchmark route, then quit the game. The capture appears on Performance.')
+  }
+}
+
+async function analyzeCapture(path: string): Promise<void> {
+  if (cocaine.data.reportBusy) return
+  cocaine.data.reportBusy = path
+  renderPane()
+  try {
+    const baseline = cocaine.data.baseline && cocaine.data.baseline !== path ? cocaine.data.baseline : null
+    const text = await cocaineApi.benchReport(config.paths.larpExe, config.paths.cacheDir, path, baseline)
+    cocaine.data.report = { capture: path, text }
+    await cocaine.loadCaptures(cocaineCtx())
+  } catch (error) {
+    setNotice(error, true)
+  } finally {
+    cocaine.data.reportBusy = null
+    renderPane()
+  }
+}
+
+async function deleteCapture(path: string): Promise<void> {
+  const name = baseName(path)
+  if (!window.confirm(`Delete ${name} and its summary? This cannot be undone.`)) return
+  try {
+    await cocaineApi.deleteCapture(config.paths.cacheDir, path)
+    if (cocaine.data.baseline === path) cocaine.data.baseline = null
+    if (cocaine.data.report?.capture === path) cocaine.data.report = null
+  } catch (error) {
+    setNotice(error, true)
+  }
+  await reloadCaptures()
+}
+
+async function cacheAction(kind: 'reset' | 'restore' | 'delete', id: string): Promise<void> {
+  if (process?.active) return
+  const cacheDir = config.paths.cacheDir
+  try {
+    if (kind === 'reset') {
+      if (!window.confirm(`Move the ${id} cache aside? The next launch rebuilds it and takes longer. The old cache is kept as a backup.`)) return
+      const moved = await cocaineApi.resetCache(cacheDir, id)
+      setNotice(`The ${id} cache was moved to ${moved}. It is rebuilt on the next launch.`)
+    } else if (kind === 'restore') {
+      if (!window.confirm(`Restore backup ${id}? The current cache is moved aside first.`)) return
+      await cocaineApi.restoreCache(cacheDir, id)
+      setNotice(`Backup ${id} restored.`)
+    } else {
+      if (!window.confirm(`Delete backup ${id}? This cannot be undone.`)) return
+      await cocaineApi.deleteCacheBackup(cacheDir, id)
+      setNotice(`Backup ${id} deleted.`)
+    }
+  } catch (error) {
+    setNotice(error, true)
+  }
+  await reloadStability()
+}
+
+/** Switches a launcher still on the upstream default theme to COCAINE's, once. */
+function applyCocaineThemeOnce(): void {
+  try {
+    if (localStorage.getItem('cocaine.themeApplied') === '1') return
+    localStorage.setItem('cocaine.themeApplied', '1')
+  } catch {
+    return
+  }
+  if (detectActivePreset(config.theme) === 'ember' && !hasCustomTokenOverrides(config.theme)) {
+    config.theme = buildThemeForPreset('cocaine')
+    void saveConfig()
+  }
+}
+
 async function main(): Promise<void> {
   mountShell()
   boot = await invoke<Bootstrap>('bootstrap')
@@ -4456,9 +4689,15 @@ async function main(): Promise<void> {
         } else {
           setNotice(process.message, process.failed)
         }
-        if (process.kind === 'play') void refreshSettings()
+        if (process.kind === 'play') {
+          void refreshSettings()
+          // COCAINE: a run may have left a capture or a crash record.
+          void reloadCaptures()
+          void reloadStability()
+        }
       }
       updateChrome()
+      if (tab === 'Dashboard') renderPane()
     }),
     listen<LogLine[]>('process-log', ({ payload }) => {
       const ts = formatTimestamp()
@@ -4492,8 +4731,25 @@ async function main(): Promise<void> {
     }),
   ])
 
+  applyCocaineThemeOnce()
   applyThemeToDocument(config.theme)
   wireEvents()
+  startLiveStore({
+    cacheDir: () => config.paths.cacheDir,
+    preferGpu: () => hardware?.gpu ?? null,
+    gameRunning: () => Boolean(process?.active && process.kind === 'play'),
+  })
+  onSample(() => {
+    if (tab === 'Dashboard' || tab === 'Performance' || tab === 'Hardware') cocaine.refreshLive(cocaineCtx())
+  })
+  void cocaine
+    .loadProfile()
+    .then(() => {
+      if (tab === 'Graphics' || tab === 'Dashboard') renderPane()
+    })
+    .catch(error => setNotice(error, true))
+  void reloadStability()
+  void reloadCaptures()
   renderPane()
   void syncWindowMaxState()
   void applyUiScale()
@@ -4527,6 +4783,7 @@ async function main(): Promise<void> {
   }
   if (!setupSeen) selectTab('Setup')
   else void refreshSetup()
+  // COCAINE: COCAINE opens on the Dashboard; upstream opened Play.
 
   void invoke<Hardware>('hardware_info')
     .then(result => {
@@ -4534,7 +4791,9 @@ async function main(): Promise<void> {
       if (tab === 'Play') {
         updateFactsBar()
         updateQuickGraphics()
-      } else if (tab === 'Settings' && settingsTab === 'upscaling') {
+      } else if (tab === 'Dashboard' || tab === 'Hardware') {
+        renderPane()
+      } else if (isSettingsTab() && settingsTab === 'upscaling') {
         drawSettingsTabContent()
       }
       const meta = el('topbar-meta')
