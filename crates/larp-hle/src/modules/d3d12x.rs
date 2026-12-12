@@ -28,9 +28,11 @@ fn host_gpu_failed(what: &str) -> ! {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
     larp_loader::log_crash(&format!("larp: host GPU failure: {what}"));
     super::gameinput::shutdown();
-    const DXGI_ERROR_DEVICE_REMOVED: u32 = 0x887A_0005;
+    // COCAINE: exit with the removal's own reason (hung, reset, driver error, out of memory),
+    // `DXGI_ERROR_DEVICE_REMOVED` otherwise as upstream.
+    let code = larp_gpu::cocaine::removal::exit_code();
     // SAFETY: ends our own process.
-    unsafe { TerminateProcess(GetCurrentProcess(), DXGI_ERROR_DEVICE_REMOVED) };
+    unsafe { TerminateProcess(GetCurrentProcess(), code) };
     unreachable!("the process has ended")
 }
 

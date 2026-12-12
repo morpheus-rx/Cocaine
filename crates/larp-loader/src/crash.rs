@@ -68,6 +68,8 @@ fn append_to_log(text: &str) {
     if let Ok(mut f) = opened {
         let _ = write!(f, "unix time {now}, process {}\n{text}\n", std::process::id());
     }
+    // COCAINE: the same report as a structured record, `crashes.jsonl` beside the log.
+    crate::cocaine_record::append(file, now, text);
 }
 
 /// The title's last lines of debug output, kept for crash reports.

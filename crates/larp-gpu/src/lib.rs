@@ -16,6 +16,8 @@
 //! `present` (swap chain).
 
 mod submitzones;
+// COCAINE: telemetry and device-removal diagnostics (`src/cocaine/`).
+pub mod cocaine;
 mod submitahead;
 pub mod framewaits;
 #[cfg(feature = "aftermath")]

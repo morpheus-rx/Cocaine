@@ -23,6 +23,8 @@
 
 pub mod callhook;
 mod console_insn;
+// COCAINE: structured crash records (`crashes.jsonl`).
+mod cocaine_record;
 mod crash;
 mod detour;
 pub mod ps5_rumble;

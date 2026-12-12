@@ -94,6 +94,8 @@ pub(crate) fn presented() {
 /// frame generation adds to it.
 pub(crate) fn presented_more(n: u64) {
     PRESENTS.fetch_add(n, Ordering::Relaxed);
+    // COCAINE: generated frames are counted apart from the title's.
+    crate::cocaine::telemetry::generated(n);
 }
 
 /// The frame line's figures of its last second, as f32 bits (NaN before

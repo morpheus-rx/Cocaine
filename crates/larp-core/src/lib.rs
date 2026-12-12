@@ -6,6 +6,8 @@
 //! * [`logging`]: one tracing setup for all binaries.
 
 pub mod config;
+// COCAINE: frame-time statistics and the benchmark capture format.
+pub mod framestats;
 pub mod logging;
 pub mod pad;
 pub mod policy;

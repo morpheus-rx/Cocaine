@@ -4,6 +4,8 @@
 //! the user's cache directory (outside the repository).
 
 mod agility;
+// COCAINE: `bench-report`.
+mod bench;
 mod census;
 mod copyback;
 mod heap_events;
@@ -192,6 +194,19 @@ enum Command {
     /// Show the paths the environment gives (`LARP_GAME_DIR`,
     /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
     Config,
+    /// COCAINE: summarize a frame capture (`COCAINE_CAPTURE=1`): average FPS,
+    /// 1% and 0.1% lows, frame-time spread, stutters and memory, and with
+    /// `--baseline` the change from another capture.
+    BenchReport {
+        /// The capture, a `capture-*.csv` from the telemetry folder.
+        capture: PathBuf,
+        /// A capture to compare against (the "before").
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        /// Do not write `<capture>.summary.json` beside the capture.
+        #[arg(long)]
+        no_json: bool,
+    },
     /// Put NVIDIA's shader heap setting into this program's driver profile
     /// (`larp-gpu` `nvprofile.rs`). Exit code 0 set, 1 failed, 2 needs
     /// administrator rights, 3 nothing to do here.
@@ -273,6 +288,7 @@ fn main() -> Result<()> {
             run::run(&exe, unimplemented, strict, execute, console, stream_budget, card_budget, &title_args)
         }
         Command::Config => show_config(),
+        Command::BenchReport { capture, baseline, no_json } => bench::report(&capture, baseline.as_deref(), !no_json),
         Command::Nvprofile => std::process::exit(larp_hle::nvprofile::command()),
     }
 }

@@ -1672,7 +1672,12 @@ pub(crate) fn fail(what: std::fmt::Arguments) -> ! {
         if let Err(e) = unsafe { host.device.GetDeviceRemovedReason() } {
             removed = true;
             text.push_str(&format!("; device removed: {e}"));
+            // COCAINE: the removal's reason in words and the card's memory at the failure.
+            text.push_str(&crate::cocaine::removal::describe(Some(e.code().0 as u32), host.video_memory_groups()));
             log_removal_context();
+        } else {
+            // COCAINE: the card's memory at the failure.
+            text.push_str(&crate::cocaine::removal::describe(None, host.video_memory_groups()));
         }
         match host.log_messages() {
             Some(first) => text.push_str(&format!("; debug layer: {first}")),
@@ -14270,6 +14275,8 @@ impl Meter {
         self.plots.frame();
         crate::list::thin_frame(now);
         crate::overlay::perf::frame();
+        // COCAINE: live telemetry and benchmark captures (off unless asked for).
+        crate::cocaine::telemetry::frame();
         crate::cardzones::frame();
         let elapsed = self.since.elapsed();
         if elapsed < std::time::Duration::from_secs(1) {
