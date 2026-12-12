@@ -127,7 +127,35 @@ Tauri 2 + WebView2. Its own Cargo workspace (`launcher/src-tauri`, own
 | Styles (all `cx-` prefixed, token-based) and icons | `launcher/src/cocaine/cocaine.css`, `icons.ts` | Implemented |
 | Docs: `NOTICE.md` (GPL §5a), `docs/cocaine/BENCHMARKING.md`, README header | — | Done |
 
-### 4.4 Tests that exist and passed in this environment
+### 4.4 Tests that exist and passed
+
+**Windows CI (MSVC, real DXC)** — "Windows checks" run
+https://github.com/morpheus-rx/Cocaine/actions/runs/48948357393 on commit
+`54c5643`, `windows-2025`, 2026-12-12, conclusion **success**, no fixes needed:
+
+- Packaging check (`scripts/tests/build-release.ps1`, fixtures): passed.
+- `cargo test --locked --lib -p larp-gpu -p larp-shader -p larp-hle -p larp-game`
+  (MSVC, Rust 1.98.1, test profile): larp-game 70 passed; larp-gpu 375 passed,
+  14 ignored (hardware/benchmark), including COCAINE `cocaine::removal` (3);
+  larp-hle 108 passed, 2 ignored; larp-shader 146 passed, 7 ignored.
+- `cargo test --locked -p larp`: 18 passed, 1 ignored, including COCAINE
+  `bench::tests` (1). Its build script compiled the 108 replacement shaders in
+  `shaders/replace/` with the Windows SDK's `dxc.exe` (no `DXC` override; any
+  failure fails the build).
+- Launcher `pnpm install --frozen-lockfile` and `pnpm run build` (tsc + vite): clean.
+- Launcher `cargo test --locked`: 55 passed, 1 ignored, including COCAINE
+  `monitor`, `presets`, `stability`, `telemetry`, `process`, `updater` tests.
+- No compiler warnings in the log. The only warnings are GitHub's
+  Node.js 20 deprecation notice for `actions/checkout@v4` / `actions/setup-node@v4`
+  and a Node deprecation message during pnpm; neither comes from the project.
+
+**Not covered by CI** (still only checked in the Linux container, or not at all):
+`larp-core` tests (framestats, 9) and `larp-loader` tests (`cocaine_record`, 6)
+are not part of `scripts/check.ps1`; no release (`lto = "fat"`) build; no
+`pnpm tauri build`; no clippy or rustfmt; no run of the game, NVML, telemetry or
+`bench-report` on a real capture.
+
+**Linux cloud container (earlier session):**
 
 - `cargo test -p larp-core` (Linux native): 21 passed, including 9 framestats.
 - `rustc --edition 2024 --test` on `removal.rs` (3) and `cocaine_record.rs` (6).
@@ -180,7 +208,7 @@ The dxc stub and env file are in `cocaine-backup/dev-helpers.tar.gz`.
 - Upstream is not rustfmt-clean as a whole: run `rustfmt --edition 2024 --config-path rustfmt.toml <file>`
   on files you touch, not `cargo fmt` over the workspace.
 - Remaining launcher clippy warnings are upstream's (pcsetup.rs, process.rs, updater.rs).
-- **Nothing has been built with MSVC yet.**
+- The MSVC debug/test build passes in CI (§4.4). No release build has been made yet.
 
 ## 6. Decisions and constraints
 
@@ -214,7 +242,7 @@ presets, benchmarks, stability center, updates); benchmark tooling and method;
 NOTICE/README; backups; push.
 
 ### Partially completed
-- **Verification**: unit tests and cross-checks only; no MSVC build, no runtime run.
+- **Verification**: MSVC build and Windows tests pass in CI (§4.4); no runtime run with the game.
 - **Presets**: exist; need measurement on the target PC before being called tuned.
 - **Updates page**: works against GitHub, but there is no COCAINE release to find.
 - **Translations**: the two retitled Settings descriptions and all new COCAINE
@@ -246,8 +274,8 @@ done.** The UI is not a performance improvement.
 
 ## 9. Risks and open concerns
 
-1. **First MSVC build may fail** (cfg differences between windows-gnu and msvc,
-   `windows` crate features). Highest priority to check.
+1. ~~First MSVC build may fail~~ — resolved: the MSVC test build passes in CI
+   (§4.4). A release build (`lto = "fat"`) has not been made yet.
 2. Telemetry hook runs on the present path: cost is one `Mutex<Vec>` push per
    frame. Must be measured with telemetry on vs off before being trusted.
 3. `TerminateProcess` exit code change in `d3d12x.rs`: confirm the launcher
@@ -262,6 +290,11 @@ done.** The UI is not a performance improvement.
 ## 10. Exact next task — verify COCAINE on Windows through CI
 
 Goal: the first real MSVC build and Windows test run, without touching features.
+
+**Status (2026-12-12): steps 1–5 done.** Actions were enabled on the fork by the
+user; run 48948357393 passed with no fixes (§4.4). Next is step 6, plus the
+gaps CI does not cover (§4.4 "Not covered by CI"): `cargo test -p larp-core -p larp-loader`
+and a release build on the user's PC.
 
 1. Confirm the branch is pushed: `git ls-remote origin refs/heads/claude/fervent-goodall-96ti82`.
 2. Ask the user before dispatching (it is an outward action), then start the

@@ -12,11 +12,11 @@ Keep this file consistent with `COCAINE_HANDOFF.md` and `CHANGELOG.md`.
 
 ## Phase 1 — Verification on Windows · **Next (top priority)**
 
-Nothing has been built with MSVC or run with the game yet.
+Nothing has been run with the game yet.
 
-1. Run the "Windows checks" CI workflow on the COCAINE branch
-   (`workflow_dispatch`, or a pull request if the user wants one). Fix only what
-   fails. *(Exact steps: handoff §10.)*
+1. ~~Run the "Windows checks" CI workflow on the COCAINE branch~~ — **Done**:
+   run 48948357393 passed on `54c5643` with no fixes (MSVC + real DXC; details
+   in handoff §4.4).
 2. Build on the user's PC (`scripts\check.ps1`, `cargo build --release -p larp`,
    launcher `pnpm tauri build` or `scripts\build-release.ps1`).
 3. Smoke test on the target PC: launcher opens, Hardware Monitor shows NVML

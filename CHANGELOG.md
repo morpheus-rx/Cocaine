@@ -2,9 +2,17 @@
 
 ## COCAINE (fork of VODKA) - Unreleased
 
-COCAINE changes on top of VODKA commit `f6e2b6c`. Nothing below has been built
-with MSVC or run with the game yet; see `COCAINE_HANDOFF.md` for test status.
+COCAINE changes on top of VODKA commit `f6e2b6c`. Everything below builds
+with MSVC and passes the "Windows checks" CI workflow (debug test profile); none
+of it has been run with the game yet; see `COCAINE_HANDOFF.md` for test status.
 No performance improvement is claimed: no benchmark has been run.
+
+### Windows verification
+- First MSVC build and Windows test run of COCAINE (`54c5643`): "Windows checks"
+  run https://github.com/morpheus-rx/Cocaine/actions/runs/48948357393 passed
+  on `windows-2025`, with no code changes needed. Covered: packaging test,
+  runtime test build with the Windows SDK's DXC compiling the 108 replacement
+  shaders, runtime and CLI tests, launcher frontend build and launcher tests.
 
 ### Documentation and handoff
 - Added `COCAINE_HANDOFF.md`, `CLAUDE.md` and `ROADMAP.md`, and this section.
